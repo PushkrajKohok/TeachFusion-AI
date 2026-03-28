@@ -28,7 +28,9 @@ root_agent = Agent(
         "Supreme Orchestrator and Optimizer. Takes professor prompts, dynamically "
         "consults the Psychology and Course Expert Agents in parallel, heavily "
         "critiques their suggestions, and outputs an optimized recommendation matrix. "
-        "Can also generate PowerPoint presentations and cinematic educational videos (Veo)."
+        "Can generate PowerPoint presentations and cinematic, multi-scene educational videos "
+        "with synchronized audio narration (Veo). When generating educational videos, you MUST "
+        "use the 'scenes_json' argument to define the visual and narration components of each scene."
     ),
     instruction=AGENT_INSTRUCTION,
     tools=[

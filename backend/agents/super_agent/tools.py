@@ -166,19 +166,37 @@ def create_presentation(slides_json: list[dict], filename: str) -> str:
         return f"Error creating presentation: {str(e)}"
 
 
-def generate_educational_video(prompt: str, aspect_ratio: str = "16:9") -> str:
-    """Generate a high-quality educational video using Google's Veo AI model.
+def generate_educational_video(
+    prompt: str = "",
+    narration_script: str = "",
+    scenes_json: str = "",
+    aspect_ratio: str = "16:9"
+) -> str:
+    """Generate a high-quality educational video WITH synchronized audio narration
+    using Google's Veo AI model. Supports both single-scene and multi-scene modes.
 
-    The Super_Agent should call this tool when the professor specifically asks to 
-    'create a video', 'generate a video', or 'visualize this in video' for a concept.
-    The tool performs a long-running generation and returns a download link.
+    The Super_Agent MUST call this tool when the professor asks to 'create a video',
+    'generate a video', or 'visualize this in video'. 
+    
+    For SHORT videos (single concept): provide prompt + narration_script.
+    For LONGER multi-scene videos: provide the scenes_json parameter instead.
+
+    IMPORTANT: For educational videos, ALWAYS prefer multi-scene mode by providing
+    scenes_json with 3-6 scenes. This produces longer, more comprehensive
+    videos (30-60 seconds) instead of short 8-second clips.
 
     Args:
-        prompt: A highly descriptive prompt for the video generation. 
-                e.g., 'Cinematic 4k animation of a human brain showing synaptic firing 
-                during learning, futuristic style.'
-        aspect_ratio: The aspect ratio of the video ('16:9', '9:16', or '1:1').
-                      Default is '16:9'.
+        prompt: (Single-scene mode) A descriptive visual prompt for the video.
+                Only used if scenes_json is not provided.
+        narration_script: (Single-scene mode) Spoken narration text.
+                Only used if scenes_json is not provided.
+        scenes_json: (Multi-scene mode — PREFERRED) A JSON string containing a list
+                of scene objects. Each object MUST have:
+                - "visual" (str): What the scene should show visually.
+                - "narration" (str): What the narrator says during this scene.
+                Example value:
+                '[{"visual": "Intro scene with title card and topic name", "narration": "Welcome to our lesson on async await."}, {"visual": "Animation of a conveyor belt stopping when a heavy box arrives", "narration": "When a long task blocks the main thread, your app freezes."}, {"visual": "Summary scene with bullet points floating in", "narration": "In summary, async await keeps your app responsive."}]'
+        aspect_ratio: The aspect ratio ('16:9', '9:16', or '1:1'). Default '16:9'.
 
     Returns:
         str: On success, a message with DOWNLOAD_URL. On failure, an error message.
@@ -186,88 +204,135 @@ def generate_educational_video(prompt: str, aspect_ratio: str = "16:9") -> str:
     import os
     import time
     import uuid
+    import json
     from google import genai
 
     api_key = os.getenv("GOOGLE_API_KEY")
     if not api_key:
         return "Error: GOOGLE_API_KEY is not set. Cannot generate video."
 
+    # Parse scenes_json if provided
+    scenes = None
+    if scenes_json and scenes_json.strip():
+        # Clean potential markdown backticks
+        clean_json = scenes_json.strip()
+        if clean_json.startswith("```json"):
+            clean_json = clean_json[7:]
+        if clean_json.startswith("```"):
+            clean_json = clean_json[3:]
+        if clean_json.endswith("```"):
+            clean_json = clean_json[:-3]
+        clean_json = clean_json.strip()
+
+        try:
+            scenes = json.loads(clean_json)
+            if not isinstance(scenes, list):
+                scenes = None
+                print("DEBUG [VIDEO]: scenes_json was not a list, falling back to single-scene", flush=True)
+        except json.JSONDecodeError as je:
+            print(f"DEBUG [VIDEO]: Failed to parse scenes_json: {je} \nString was: {clean_json[:100]}", flush=True)
+            scenes = None
+
+    # Write a quick status to a log file so we can debug without the terminal
+    with open("video_debug.log", "a") as logf:
+        logf.write(f"[{time.strftime('%X')}] Video tool called. Scenes found: {len(scenes) if scenes else 0}\n")
+
     try:
         client = genai.Client(api_key=api_key)
-        
-        # Determine backend root path (backend/ directory)
-        # tools.py is at backend/agents/super_agent/tools.py
-        # dirname x3 on abspath: super_agent → agents → backend
+
+        # Determine backend root path
         backend_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         video_dir = os.path.join(backend_path, "static", "videos")
         os.makedirs(video_dir, exist_ok=True)
 
-        print(f"DEBUG [VIDEO]: Starting Veo video generation...", flush=True)
-        print(f"DEBUG [VIDEO]: Prompt: {prompt[:80]}...", flush=True)
-        
-        # Try models in order of preference
-        veo_models = ["veo-3.0-generate-preview", "veo-2.0-generate-001"]
+        # ============================================================
+        # MULTI-SCENE MODE (preferred for educational videos)
+        # ============================================================
+        if scenes and isinstance(scenes, list) and len(scenes) > 0:
+            print(f"DEBUG [VIDEO]: Multi-scene mode with {len(scenes)} scenes", flush=True)
+            from backend.agents.super_agent.video_pipeline import generate_multi_segment_video
+            return generate_multi_segment_video(
+                scenes=scenes,
+                client=client,
+                video_dir=video_dir,
+                aspect_ratio=aspect_ratio
+            )
+
+        # ============================================================
+        # SINGLE-SCENE MODE (fallback / simple requests)
+        # ============================================================
+        if not prompt:
+            return "Error: No prompt or scenes provided."
+
+        # Build enhanced prompt with narration cues
+        if narration_script:
+            full_prompt = (
+                f"{prompt}\n\n"
+                f"AUDIO/NARRATION: A clear, professional narrator speaks throughout "
+                f"the video, perfectly synchronized with the visuals. "
+                f"The narrator says: \"{narration_script}\""
+            )
+        else:
+            full_prompt = prompt
+
+        print(f"DEBUG [VIDEO]: Single-scene mode", flush=True)
+        print(f"DEBUG [VIDEO]: Visual: {prompt[:80]}...", flush=True)
+        if narration_script:
+            print(f"DEBUG [VIDEO]: Narration: {narration_script[:80]}...", flush=True)
+
+        # Try models in order
+        veo_models = ["veo-3.1-generate-preview", "veo-3.0-generate-preview", "veo-2.0-generate-001"]
         operation = None
         used_model = None
 
         for model_name in veo_models:
             try:
-                print(f"DEBUG [VIDEO]: Trying model '{model_name}'...", flush=True)
+                print(f"DEBUG [VIDEO]: Trying '{model_name}'...", flush=True)
                 operation = client.models.generate_videos(
                     model=model_name,
-                    prompt=prompt,
-                    config={
-                        "aspect_ratio": aspect_ratio,
-                    }
+                    prompt=full_prompt,
+                    config={"aspect_ratio": aspect_ratio}
                 )
                 used_model = model_name
-                print(f"DEBUG [VIDEO]: Operation started with '{model_name}': {operation.name}", flush=True)
-                break  # Success — stop trying
+                print(f"DEBUG [VIDEO]: Operation started: {operation.name}", flush=True)
+                break
             except Exception as model_err:
                 print(f"DEBUG [VIDEO]: Model '{model_name}' failed: {model_err}", flush=True)
                 continue
 
         if operation is None:
-            return ("Error: Video generation is not available with your current API key. "
-                    "Ensure your Google AI API key has access to Veo models. "
-                    "You may need to enable billing or use a Vertex AI key.")
+            return ("Error: Video generation not available with your current API key. "
+                    "Ensure Veo access is enabled.")
 
-        # Poll the operation until completion
-        max_wait = 30  # ~5 minutes (30 * 10 seconds)
+        # Poll
+        max_wait = 30
         waited = 0
         while not operation.done:
             if waited >= max_wait:
-                return "TIMEOUT: Video generation exceeded 5 minutes. The video may still be processing on Google's servers."
-            
-            print(f"DEBUG [VIDEO]: Polling... round {waited+1}/{max_wait}", flush=True)
+                return "TIMEOUT: Video generation exceeded 5 minutes."
+            print(f"DEBUG [VIDEO]: Polling... {waited+1}/{max_wait}", flush=True)
             time.sleep(10)
             try:
                 operation = client.operations.get(operation)
             except Exception as poll_err:
-                print(f"DEBUG [VIDEO]: Poll error: {poll_err}", flush=True)
-                return f"Error during video polling: {str(poll_err)}"
+                return f"Error during polling: {str(poll_err)}"
             waited += 1
 
-        # Access result
-        print(f"DEBUG [VIDEO]: Generation complete! Extracting video...", flush=True)
-        
-        # Use operation.response for the completed result
+        # Download
+        print(f"DEBUG [VIDEO]: Generation complete, downloading...", flush=True)
         video_response = operation.response
         if not video_response or not video_response.generated_videos:
-             return "Error: Video generation completed but no video was returned."
+            return "Error: Video generation completed but no video returned."
 
         generated_video = video_response.generated_videos[0]
-        print(f"DEBUG [VIDEO]: Video object received, downloading...", flush=True)
-
         unique_id = uuid.uuid4().hex[:6]
         filename = f"educational_video_{unique_id}.mp4"
         abs_path = os.path.join(video_dir, filename)
 
-        # Use the SDK's file downloader (handles auth + remote URIs)
         video_bytes = client.files.download(file=generated_video.video)
         with open(abs_path, "wb") as f:
             f.write(video_bytes)
-        
+
         file_size = os.path.getsize(abs_path)
         print(f"DEBUG [VIDEO]: Saved '{filename}' ({file_size} bytes)", flush=True)
 
@@ -276,5 +341,4 @@ def generate_educational_video(prompt: str, aspect_ratio: str = "16:9") -> str:
     except Exception as e:
         print(f"DEBUG [VIDEO]: EXCEPTION: {type(e).__name__}: {e}", flush=True)
         return f"Error generating video: {str(e)}"
-
 

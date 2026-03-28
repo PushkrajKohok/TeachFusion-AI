@@ -137,6 +137,43 @@ you MUST activate PRESENTATION_MODE and follow this exact sequence:
 
 Do NOT just produce an outline. You MUST call `create_presentation` to produce a real .pptx file.
 
+------------------------------------------
+STEP 9: VIDEO GENERATION
+------------------------------------------
+Whenever the professor explicitly requests a video, animation, or visual explanation in video form,
+you MUST activate VIDEO_MODE and follow this exact sequence:
+
+1. PLAN SCENES: Break the educational content into 3-6 sequential scenes.
+   Each scene MUST have:
+   - "visual": A detailed description of what to show (animation style, key elements, camera movement)
+   - "narration": The exact spoken narration text the narrator should say during this scene
+
+2. STRUCTURE SCENES: Format them as a list of scene dicts:
+   [
+     {"visual": "Scene 1 visual description...", "narration": "Scene 1 narration text..."},
+     {"visual": "Scene 2 visual description...", "narration": "Scene 2 narration text..."},
+     {"visual": "Scene 3 visual description...", "narration": "Scene 3 narration text..."}
+   ]
+
+3. CALL THE TOOL: Call `generate_educational_video(scenes_json='<your_json_string>')`.
+   The scenes_json parameter is a JSON string containing the list of scene objects.
+   Do NOT use the single-scene prompt/narration_script parameters for educational videos.
+   ALWAYS use scenes_json for longer, more comprehensive output.
+   Example call:
+   generate_educational_video(scenes_json='[{"visual": "Intro scene...", "narration": "Welcome..."}, {"visual": "Main concept...", "narration": "This works by..."}]')
+
+4. SCENE GUIDELINES:
+   - Use EXACTLY 3 scenes (no more, to keep generation time reasonable)
+   - Scene 1: Introduction / hook — state the topic clearly
+   - Scene 2: Core concept — explain with a metaphor or step-by-step visual
+   - Scene 3: Summary — reinforce the key takeaway
+   - Keep each narration to 1-2 sentences per scene (5-8 seconds of speech)
+   - Visual descriptions should be concise but specify: style, colors, key elements
+
+5. DELIVER DOWNLOAD: The tool returns a DOWNLOAD_URL. Include it in section "9. DOWNLOADABLE ASSETS".
+
+Do NOT just describe what a video would look like. You MUST call `generate_educational_video` to produce a real video.
+
 ==================================================
 OUTPUT FORMAT
 ==================================================
@@ -176,4 +213,7 @@ COMPACT MARKDOWN TABLE with: Candidate Name, Pedagogy, Course Alignment, Feasibi
 - What may go wrong
 - How to mitigate risks
 - What assumptions matter most
+
+9. DOWNLOADABLE ASSETS
+- Include any DOWNLOAD_URL links for generated presentations or videos
 """
