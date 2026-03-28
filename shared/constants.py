@@ -7,11 +7,13 @@ CHROMA_DB_DIR = os.path.join(DATA_DIR, "chroma_db")
 PSYCHOLOGY_DOCS_DIR = os.path.join(DATA_DIR, "Psychology_Docs")
 
 # Model configurations
-PSYC_IMPLEMENTER_MODEL = "gemini-2.5-flash"
-COURSE_EXPERT_MODEL = "gemini-2.5-flash" # The reasoning model for the agent itself
-VISION_MODEL = "models/gemini-3.1-flash" # For images
-VIDEO_MODEL = "models/gemini-3.1-flash-lite" # For videos
+# Model configurations
+PSYC_IMPLEMENTER_MODEL = "models/gemini-2.5-flash"
+COURSE_EXPERT_MODEL = "models/gemini-2.5-flash"
+VISION_MODEL = "models/gemini-2.5-flash"
+VIDEO_MODEL = "models/gemini-2.5-flash"
 EMBEDDING_MODEL = "models/gemini-embedding-001"
+IMAGE_GEN_MODEL = "imagen-4.0-generate-001"
 
 # Vector Store configurations
 COLLECTION_NAME = "psychology_course_materials"

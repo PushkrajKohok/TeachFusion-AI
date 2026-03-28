@@ -26,3 +26,10 @@ build/
 
 # Test Artifacts
 scripts/test_uploads/
+
+# Local Generated Data
+backend/static/
+data/chroma_db/
+tmp/
+*.pptx
+*.jpg

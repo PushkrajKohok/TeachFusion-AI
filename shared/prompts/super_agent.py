@@ -121,6 +121,22 @@ STEP 7: FINAL RECOMMENDATION
 ------------------------------------------
 Finalize the choice.
 
+------------------------------------------
+STEP 8: MANDATORY PRESENTATION GENERATION
+------------------------------------------
+Whenever the professor explicitly requests a PowerPoint / slide deck / PPT / presentation,
+you MUST activate PRESENTATION_MODE and follow this exact sequence:
+
+1. GATHER CONTENT: Structure the "Best Recommendation" and "Implementation Plan" into slide content.
+2. BUILD SLIDES: Call `create_presentation(slides_json, filename)` with at least 5–7 slides.
+   - Each slide dict must have "title" (str) and "content" (str, bulleted).
+   - You MUST include an "image_prompt" (str) for EVERY SINGLE SLIDE. Nano Banana 2 will generate these visuals! Be highly creative. Even if it's a boring slide about "Assessments", prompt for a minimalist vector art illustration representing it (e.g. 'A sleek, neon-tinted abstract 3D icon of an exam paper and magnifying glass, high resolution').
+3. DELIVER DOWNLOAD: The tool returns a DOWNLOAD_URL string. You MUST include this URL
+   at the very end of your Markdown response in a dedicated section called
+   "9. DOWNLOADABLE ASSETS".
+
+Do NOT just produce an outline. You MUST call `create_presentation` to produce a real .pptx file.
+
 ==================================================
 OUTPUT FORMAT
 ==================================================

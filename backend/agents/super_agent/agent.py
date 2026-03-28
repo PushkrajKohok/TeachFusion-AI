@@ -12,12 +12,13 @@ if root_dir not in sys.path:
 from google.adk.agents import Agent
 from backend.agents.super_agent.tools import (
     consult_psychological_expert,
-    consult_course_expert
+    consult_course_expert,
+    create_presentation,
 )
 from shared.prompts.super_agent import AGENT_INSTRUCTION
 
-# We use the pro model or flash for high-tier reasoning and massive outputs
-SUPER_AGENT_MODEL = "gemini-2.5-pro"
+# We use the pro model for the highest quality orchestration and PowerPoint planning
+SUPER_AGENT_MODEL = "models/gemini-2.5-pro"
 
 root_agent = Agent(
     name="super_agent",
@@ -28,5 +29,9 @@ root_agent = Agent(
         "critiques their suggestions, and outputs an optimized, 8-section standardized recommendation matrix."
     ),
     instruction=AGENT_INSTRUCTION,
-    tools=[consult_psychological_expert, consult_course_expert],
+    tools=[
+        consult_psychological_expert, consult_course_expert,
+        create_presentation,
+    ],
 )
+

@@ -4,3 +4,16 @@ chromadb
 pymupdf
 python-pptx
 python-dotenv
+fastapi
+uvicorn
+sqlalchemy
+psycopg2-binary
+passlib[bcrypt]
+python-jose[cryptography]
+python-multipart
+PyPDF2
+python-docx
+google-api-python-client
+google-auth
+google-auth-httplib2
+google-auth-oauthlib

@@ -60,34 +60,21 @@ def get_course_materials(course_id: int, db: Session) -> str:
     return "\n\n".join(texts)
 
 
-# ---------------------------------------------------------------------------
-# Core: call Gemini with the Super Agent's system prompt
-# ---------------------------------------------------------------------------
-SUPER_AGENT_MODEL = "gemini-2.5-pro"
-
+from backend.agents.super_agent.agent import root_agent
 
 def call_super_agent(prompt: str, course_id: int, course_name: str,
-                     course_description: str, materials_text: str) -> str:
+                      course_description: str, materials_text: str) -> str:
     """
-    Call Gemini directly using the Super Agent's system instruction.
-
-    This mirrors exactly what the Super Agent does:
-    - Uses the same model (gemini-2.5-pro)
-    - Uses the same system instruction from TeachFusion-AI/shared/prompts/super_agent.py
-    - Passes course context + materials + professor prompt
-
-    The agent files in TeachFusion-AI/ are NOT imported or modified.
+    Call the Super_Agent using the ADK orchestration.
+    
+    This enables full tool calling (consulting experts, creating PPTs, generating images).
     """
     api_key = os.getenv("GOOGLE_API_KEY")
     if not api_key:
-        raise ValueError(
-            "GOOGLE_API_KEY not set. Add it to your .env file."
-        )
+        raise ValueError("GOOGLE_API_KEY not set.")
 
-    system_instruction = _load_super_agent_instruction()
-    client = genai.Client(api_key=api_key)
-
-    # Build the rich context message (same structure the Super Agent expects)
+    # Build the rich context message
+    # Build the rich context message
     user_message = f"""
 PROFESSOR'S REQUEST:
 {prompt}
@@ -100,15 +87,110 @@ COURSE CONTEXT:
 UPLOADED COURSE MATERIALS:
 {materials_text[:10000] if materials_text else 'No materials uploaded yet.'}
 """
+    print(f"DEBUG: Super_Agent User Message: {user_message[:200]}...")
 
-    response = client.models.generate_content(
-        model=SUPER_AGENT_MODEL,
-        contents=user_message,
+    from google.genai import types as genai_types
+
+    client = genai.Client(api_key=api_key)
+    chat = client.chats.create(
+        model=root_agent.model,
         config={
-            "system_instruction": system_instruction,
-        },
+            "system_instruction": root_agent.instruction,
+            "tools": root_agent.tools,
+        }
     )
-    return response.text
+
+    # --- tool-execution loop --------------------------------------------------
+    # The model may respond with function_call parts instead of text.
+    # We execute those calls locally, feed the results back, and repeat
+    # until the model produces a final text answer.
+    # --------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
+    MAX_TOOL_ROUNDS = 12          # safety limit
+    tool_map = {t.__name__: t for t in root_agent.tools}
+    MAX_RETRIES = 3
+
+    for _retry in range(MAX_RETRIES):
+        # Re-initialize the chat session for each retry
+        chat = client.chats.create(
+            model=root_agent.model,
+            config={
+                "system_instruction": root_agent.instruction,
+                "tools": root_agent.tools,
+            }
+        )
+        response = chat.send_message(user_message)
+        
+        should_retry = False
+        for _round in range(MAX_TOOL_ROUNDS):
+            # Check if the response contains text → we're done
+            try:
+                if response.text:
+                    print(f"DEBUG: Final text received (round {_round}, retry {_retry})")
+                    return response.text
+            except Exception:
+                pass  # .text raises when there are only function_call parts
+
+            # Otherwise, look for function_call parts and execute them
+            func_responses = []
+            has_calls = False
+            
+            # Guard against safety-filtered or empty responses
+            if not response.candidates or not response.candidates[0].content or not response.candidates[0].content.parts:
+                print(f"DEBUG: Empty parts payload received (round {_round}, retry {_retry})")
+                print(f"DEBUG RAW RESPONSE: {repr(response)}")
+                if _round == 0:
+                    should_retry = True
+                    break
+                else:
+                    break
+
+            for part in response.candidates[0].content.parts:
+                if part.function_call:
+                    has_calls = True
+                    fn_name = part.function_call.name
+                    fn_args = dict(part.function_call.args) if part.function_call.args else {}
+                    print(f"DEBUG: Tool call → {fn_name}({list(fn_args.keys())})")
+
+                    fn = tool_map.get(fn_name)
+                    if fn:
+                        try:
+                            result = fn(**fn_args)
+                        except Exception as exc:
+                            result = f"Error executing {fn_name}: {exc}"
+                    else:
+                        result = f"Unknown tool: {fn_name}"
+
+                    func_responses.append(
+                        genai_types.Part.from_function_response(
+                            name=fn_name,
+                            response={"result": str(result)},
+                        )
+                    )
+
+            if should_retry:
+                break
+
+            if not has_calls:
+                # No text AND no function calls → bail with what we have
+                break
+
+            # Feed tool results back to the model
+            response = chat.send_message(genai_types.Content(parts=func_responses))
+
+        # Fallback: try to extract any text we can before deciding to retry
+        if not should_retry:
+            try:
+                if hasattr(response, 'text') and response.text:
+                    return response.text
+            except Exception:
+                pass
+            return "Agent finished without final text."
+        
+        print(f"DEBUG: Retrying request due to empty parts payload. Retry {_retry+1}/{MAX_RETRIES}")
+
+    raise Exception("The agent returned an empty response multiple times (possibly blocked by safety filters on your input).")
+
 
 
 # ---------------------------------------------------------------------------
@@ -141,6 +223,8 @@ def generate_plan(
             materials_text=materials_text,
         )
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Agent error: {str(e)}")
 
     # 4. Store in DB
