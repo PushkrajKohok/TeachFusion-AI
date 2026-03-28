@@ -52,12 +52,17 @@ def load_courses():
         st.rerun()
     return []
 
-def upload_material(uploaded_file):
-    files = {"file": (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type)}
+def upload_material(uploaded_files):
+    # Prepare files for multipart/form-data
+    # Use 'files' as the key since the backend expects List[UploadFile] = File(...)
+    # and FastAPI/Python-multipart usually maps multiple files with the same key
+    files_to_send = [
+        ("files", (f.name, f.getvalue(), f.type)) for f in uploaded_files
+    ]
     data = {"course_id": st.session_state["course_id"]}
-    res = requests.post(f"{API_URL}/upload-material", files=files, data=data, headers=headers())
+    res = requests.post(f"{API_URL}/upload-material", files=files_to_send, data=data, headers=headers())
     if res.status_code == 200:
-        st.success("Successfully uploaded material!")
+        st.success(res.json().get("message", "Successfully uploaded material!"))
     elif res.status_code == 401:
         st.session_state["token"] = None
         st.rerun()
@@ -148,13 +153,13 @@ else:
         # 1. FILE UPLOAD
         st.subheader("1. Upload Context Materials")
         with st.expander("Upload PDF / DOCX"):
-            uploaded = st.file_uploader("Upload course material document", type=["pdf", "docx"])
-            if st.button("Submit Material"):
-                if uploaded:
-                    with st.spinner("Processing document text..."):
-                        upload_material(uploaded)
+            uploaded_files = st.file_uploader("Upload course material documents", type=["pdf", "docx"], accept_multiple_files=True)
+            if st.button("Submit Materials"):
+                if uploaded_files:
+                    with st.spinner(f"Processing {len(uploaded_files)} documents..."):
+                        upload_material(uploaded_files)
                 else:
-                    st.error("Please explicitly select a file first.")
+                    st.error("Please explicitly select at least one file first.")
                     
         # 2. AI INTERACTION
         st.markdown("---")

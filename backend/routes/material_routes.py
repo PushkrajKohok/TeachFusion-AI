@@ -1,3 +1,4 @@
+from typing import List
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from backend import models, schemas, auth
@@ -9,7 +10,7 @@ router = APIRouter()
 @router.post("/upload-material")
 async def upload_material(
     course_id: int = Form(...),
-    file: UploadFile = File(...), 
+    files: List[UploadFile] = File(...), 
     db: Session = Depends(get_db), 
     current_user: models.Professor = Depends(auth.get_current_user)
 ):
@@ -20,15 +21,21 @@ async def upload_material(
     if not course:
         raise HTTPException(status_code=400, detail="Course not found or unauthorized.")
     
-    contents = await file.read()
-    try:
-        text = extract_text(contents, file.filename)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    
-    material = models.Material(course_id=course.id, filename=file.filename, content=text)
-    db.add(material)
+    uploaded_filenames = []
+    for file in files:
+        contents = await file.read()
+        try:
+            text = extract_text(contents, file.filename)
+            material = models.Material(course_id=course.id, filename=file.filename, content=text)
+            db.add(material)
+            uploaded_filenames.append(file.filename)
+        except ValueError as e:
+            # Skip invalid files or handle error
+            continue
+            
     db.commit()
-    db.refresh(material)
     
-    return {"message": "Successfully uploaded", "filename": material.filename}
+    return {
+        "message": f"Successfully uploaded {len(uploaded_filenames)} files", 
+        "filenames": uploaded_filenames
+    }
