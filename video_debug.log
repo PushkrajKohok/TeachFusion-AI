@@ -1,0 +1,8 @@
+[14:03:34] Video tool called. Scenes found: 3
+[14:14:55] Video tool called. Scenes found: 3
+
+--- STITCH EXCEPTION ---
+No module named 'imageio_ffmpeg'
+------------------------
+[14:31:23] Video tool called. Scenes found: 3
+[14:35:23] Video tool called. Scenes found: 3

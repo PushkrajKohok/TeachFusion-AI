@@ -82,24 +82,32 @@ def stitch_videos(video_paths: list[str], output_path: str) -> str | None:
         import imageio_ffmpeg
         ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
 
-        # Create concat list file
-        concat_dir = os.path.dirname(output_path)
-        concat_file = os.path.join(concat_dir, f"concat_{uuid.uuid4().hex[:6]}.txt")
+        print(f"DEBUG [PIPELINE]: Stitching {len(video_paths)} segments with complex filter...", flush=True)
 
-        with open(concat_file, "w") as f:
-            for vp in video_paths:
-                safe_path = os.path.abspath(vp).replace("\\", "/")
-                f.write(f"file '{safe_path}'\n")
+        # Build filtergraph: [0:v:0]scale=1920:1080,setsar=1[v0]; [0:a:0]aresample=44100[a0] ... concat
+        filter_parts = []
+        for i in range(len(video_paths)):
+            filter_parts.append(f"[{i}:v:0]scale=1920:1080,setsar=1[v{i}]; ")
+            filter_parts.append(f"[{i}:a:0]aresample=44100[a{i}]; ")
+        
+        for i in range(len(video_paths)):
+            filter_parts.append(f"[v{i}][a{i}]")
+            
+        filter_parts.append(f"concat=n={len(video_paths)}:v=1:a=1[outv][outa]")
+        filter_complex = "".join(filter_parts)
 
-        print(f"DEBUG [PIPELINE]: Concat file with {len(video_paths)} segments", flush=True)
-
-        # Try 1: concat with re-encoding (most reliable across different codecs)
-        cmd = [
-            ffmpeg_exe,
-            "-y",
-            "-f", "concat",
-            "-safe", "0",
-            "-i", concat_file,
+        # Build ffmpeg command
+        cmd = [ffmpeg_exe, "-y"]
+        
+        # Add all inputs
+        for vp in video_paths:
+            cmd.extend(["-i", os.path.abspath(vp)])
+            
+        # Add filter and output mapping
+        cmd.extend([
+            "-filter_complex", filter_complex,
+            "-map", "[outv]",
+            "-map", "[outa]",
             "-c:v", "libx264",
             "-preset", "fast",
             "-crf", "23",
@@ -107,19 +115,15 @@ def stitch_videos(video_paths: list[str], output_path: str) -> str | None:
             "-b:a", "192k",
             "-movflags", "+faststart",
             output_path
-        ]
+        ])
 
-        print(f"DEBUG [PIPELINE]: Running ffmpeg re-encode stitch...", flush=True)
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
 
-        # Cleanup
-        try:
-            os.remove(concat_file)
-        except OSError:
-            pass
-
         if result.returncode != 0:
-            print(f"DEBUG [PIPELINE]: ffmpeg stitch failed: {result.stderr[:300]}", flush=True)
+            err_msg = f"DEBUG [PIPELINE]: ffmpeg stitch failed: {result.stderr[:500]}"
+            print(err_msg, flush=True)
+            with open("video_debug.log", "a") as errf:
+                errf.write(f"\n--- FFMPEG STITCH ERROR ---\n{result.stderr}\n---------------------------\n")
             return None
 
         file_size = os.path.getsize(output_path)
@@ -127,7 +131,10 @@ def stitch_videos(video_paths: list[str], output_path: str) -> str | None:
         return output_path
 
     except Exception as e:
-        print(f"DEBUG [PIPELINE]: Stitching failed: {e}", flush=True)
+        err_msg = f"DEBUG [PIPELINE]: Stitching failed with exception: {e}"
+        print(err_msg, flush=True)
+        with open("video_debug.log", "a") as errf:
+            errf.write(f"\n--- STITCH EXCEPTION ---\n{str(e)}\n------------------------\n")
         return None
 
 
