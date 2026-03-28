@@ -35,7 +35,21 @@ export default function OutputPanel({ content, downloadUrl, loading }) {
         </div>
       </div>
 
-      {downloadUrl && <DownloadButton url={downloadUrl} />}
+      {downloadUrl && (
+        <div className="download-section">
+          {downloadUrl.toLowerCase().endsWith('.mp4') && (
+            <div className="video-preview-card glass mb-6">
+              <video 
+                src={downloadUrl} 
+                controls 
+                className="w-full rounded-lg shadow-inner bg-black"
+                style={{ maxHeight: '400px' }}
+              />
+            </div>
+          )}
+          <DownloadButton url={downloadUrl} />
+        </div>
+      )}
     </div>
   );
 }

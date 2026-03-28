@@ -14,7 +14,7 @@ root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.pa
 if root_dir not in sys.path:
     sys.path.insert(0, root_dir)
 
-from google.adk.agents import Agent
+from backend.agents.base import Agent
 from backend.agents.psyc_implementer.tools import (
     search_course_material,
     list_available_topics,

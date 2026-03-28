@@ -9,11 +9,12 @@ root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.pa
 if root_dir not in sys.path:
     sys.path.insert(0, root_dir)
 
-from google.adk.agents import Agent
+from backend.agents.base import Agent
 from backend.agents.super_agent.tools import (
     consult_psychological_expert,
     consult_course_expert,
     create_presentation,
+    generate_educational_video,
 )
 from shared.prompts.super_agent import AGENT_INSTRUCTION
 
@@ -26,12 +27,14 @@ root_agent = Agent(
     description=(
         "Supreme Orchestrator and Optimizer. Takes professor prompts, dynamically "
         "consults the Psychology and Course Expert Agents in parallel, heavily "
-        "critiques their suggestions, and outputs an optimized, 8-section standardized recommendation matrix."
+        "critiques their suggestions, and outputs an optimized recommendation matrix. "
+        "Can also generate PowerPoint presentations and cinematic educational videos (Veo)."
     ),
     instruction=AGENT_INSTRUCTION,
     tools=[
         consult_psychological_expert, consult_course_expert,
         create_presentation,
+        generate_educational_video,
     ],
 )
 

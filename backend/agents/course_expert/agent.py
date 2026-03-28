@@ -9,7 +9,7 @@ root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.pa
 if root_dir not in sys.path:
     sys.path.insert(0, root_dir)
 
-from google.adk.agents import Agent
+from backend.agents.base import Agent
 from backend.agents.course_expert.tools import search_course_materials
 from shared.prompts.course_expert import AGENT_INSTRUCTION
 from shared.constants import COURSE_EXPERT_MODEL

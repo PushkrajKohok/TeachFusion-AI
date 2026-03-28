@@ -56,16 +56,14 @@ export default function DashboardPage() {
   }
 
   function extractDownloadUrl(content) {
-    const m = content.match(/\/static\/presentations\/[a-zA-Z0-9_\-\.]+\.pptx/);
-    // Use the same-origin /api proxy so the <a download> attribute works
-    // (browsers ignore the 'download' attribute on cross-origin links)
+    const m = content.match(/\/static\/(?:presentations|videos)\/[a-zA-Z0-9_\-\.]+\.(?:pptx|mp4)/);
     return m ? `/api${m[0]}` : null;
   }
 
   function cleanContent(content) {
     let c = content;
     c = c.replace(/.*DOWNLOAD_URL.*\n?/g, "");
-    c = c.replace(/\[.*?\]\(\/static\/presentations\/.*?\.pptx\)/g, "");
+    c = c.replace(/\[.*?\]\(\/static\/(?:presentations|videos)\/.*?\.(?:pptx|mp4)\)/g, "");
     return c;
   }
 
