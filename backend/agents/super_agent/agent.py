@@ -1,0 +1,32 @@
+"""
+Super_Agent definition using Google ADK.
+"""
+
+import sys
+import os
+
+root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+if root_dir not in sys.path:
+    sys.path.insert(0, root_dir)
+
+from google.adk.agents import Agent
+from backend.agents.super_agent.tools import (
+    consult_psychological_expert,
+    consult_course_expert
+)
+from shared.prompts.super_agent import AGENT_INSTRUCTION
+
+# We use the pro model or flash for high-tier reasoning and massive outputs
+SUPER_AGENT_MODEL = "gemini-2.5-pro"
+
+root_agent = Agent(
+    name="super_agent",
+    model=SUPER_AGENT_MODEL,
+    description=(
+        "Supreme Orchestrator and Optimizer. Takes professor prompts, dynamically "
+        "consults the Psychology and Course Expert Agents in parallel, heavily "
+        "critiques their suggestions, and outputs an optimized, 8-section standardized recommendation matrix."
+    ),
+    instruction=AGENT_INSTRUCTION,
+    tools=[consult_psychological_expert, consult_course_expert],
+)

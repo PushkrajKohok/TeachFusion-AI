@@ -1,0 +1,28 @@
+# Environment
+.env
+__pycache__/
+*.pyc
+.DS_Store
+
+# Training data (not pushed to GitHub — embeddings are pushed instead)
+data/Psychology_Docs/
+
+# ADK dev artifacts
+.adk/
+backend/agents/**/.adk/
+
+# Virtual environment
+venv/
+.venv/
+
+# Built artifacts
+dist/
+build/
+*.egg-info/
+
+# IDE
+.vscode/
+.idea/
+
+# Test Artifacts
+scripts/test_uploads/
